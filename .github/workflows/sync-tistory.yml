@@ -1,0 +1,123 @@
+name: Sync Tistory Posts (PR)
+
+on:
+  schedule:
+    # Daily at 02:00 KST (17:00 UTC)
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'incremental (recent posts) or backfill (all sitemap posts)'
+        required: true
+        default: 'incremental'
+        type: choice
+        options:
+          - incremental
+          - backfill
+      limit:
+        description: 'Max new posts to sync in this run (number or "all")'
+        required: true
+        default: '25'
+        type: string
+      dry_run:
+        description: 'Preview parsed posts without uploading images or creating a PR'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-tistory-posts
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read configured output paths
+        id: cfg
+        run: |
+          OUT_DIR=$(node -p "JSON.parse(require('fs').readFileSync('sync.config.json','utf8')).outputDir || 'posts'")
+          IMG_DIR=$(node -p "JSON.parse(require('fs').readFileSync('sync.config.json','utf8')).localImageDir || 'assets/images'")
+          DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+          echo "output_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
+          echo "image_dir=$IMG_DIR" >> "$GITHUB_OUTPUT"
+          echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Sync Tistory posts and images
+        env:
+          TISTORY_ORIGIN: ${{ vars.TISTORY_ORIGIN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          SYNC_MODE: ${{ github.event.inputs.mode || 'incremental' }}
+          SYNC_LIMIT: ${{ github.event.inputs.limit || '25' }}
+          SYNC_DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          ARGS="--mode $SYNC_MODE --limit $SYNC_LIMIT"
+          if [ "$SYNC_DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          node scripts/sync-tistory.mjs $ARGS
+
+      - name: Check for synced changes
+        id: changes
+        run: |
+          PATHS="${{ steps.cfg.outputs.output_dir }}"
+          if [ -d "${{ steps.cfg.outputs.image_dir }}" ]; then
+            PATHS="$PATHS ${{ steps.cfg.outputs.image_dir }}"
+          fi
+          COUNT=$(git status --porcelain -- $PATHS | wc -l | tr -d ' ')
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "paths=$PATHS" >> "$GITHUB_OUTPUT"
+          echo "Changed files: $COUNT"
+
+      - name: Run tests before opening PR
+        if: steps.changes.outputs.count != '0'
+        run: npm test
+
+      - name: Commit changes and open/update Pull Request
+        if: steps.changes.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BASE="${{ steps.cfg.outputs.default_branch }}"
+          BRANCH="sync/tistory-posts"
+          COUNT="${{ steps.changes.outputs.count }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add -- ${{ steps.changes.outputs.paths }}
+          git commit -m "chore(blog): sync ${COUNT} Tistory file(s)"
+          git push --force-with-lease origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // ""')
+          CHANGED_LIST=$(git diff --name-only "origin/${BASE}..HEAD" -- ${{ steps.changes.outputs.paths }} | head -n 50 | sed 's/^/- `/; s/$/`/')
+          BODY=$(printf "## Automated Tistory Backup & Sync\n\nSynced **%s** file(s) from Tistory.\n\n### Changed Files (up to 50)\n%s\n" "$COUNT" "$CHANGED_LIST")
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "chore(blog): sync Tistory posts (${COUNT} files)" --body "$BODY"
+          else
+            gh pr create --base "$BASE" --head "$BRANCH" --title "chore(blog): sync Tistory posts (${COUNT} files)" --body "$BODY"
+          fi

@@ -1,0 +1,39 @@
+{
+  "name": "tistory-backup-sync-blog",
+  "version": "1.0.0",
+  "description": "Automated Tistory blog backup and Markdown sync starter kit with Cloudflare R2 (WebP) or local image archival and GitHub Actions PR workflow.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seungdols/tistory-backup-sync-blog.git"
+  },
+  "keywords": [
+    "tistory",
+    "markdown",
+    "backup",
+    "cloudflare-r2",
+    "github-actions",
+    "blog-sync",
+    "astro"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-tistory.mjs",
+    "sync:backfill": "node scripts/sync-tistory.mjs --mode backfill",
+    "sync:dry-run": "node scripts/sync-tistory.mjs --dry-run --limit 5",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.750.0",
+    "cheerio": "^1.0.0",
+    "sharp": "^0.34.1",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "vitest": "^3.1.0"
+  }
+}

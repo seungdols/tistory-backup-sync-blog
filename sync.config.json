@@ -1,0 +1,28 @@
+{
+  "tistoryOrigin": "https://your-blog.tistory.com",
+  "outputDir": "posts",
+  "imageStorage": "r2",
+  "localImageDir": "assets/images",
+  "localImagePublicPrefix": "/assets/images",
+  "r2KeyPrefix": "blog/tistory",
+  "excludedCategories": ["취미", "잡담"],
+  "categoryMap": {
+    "프로그래밍/Java": "java",
+    "프로그래밍/JavaScript": "javascript",
+    "프로그래밍/Kotlin": "kotlin",
+    "프로그래밍/Python": "python",
+    "Spring": "spring",
+    "인프라": "infra",
+    "책 리뷰": "book"
+  },
+  "defaultCategory": "blog",
+  "incrementalLimit": 25,
+  "delayMs": 250,
+  "imageMaxWidth": 1400,
+  "imageQuality": 82,
+  "frontmatter": {
+    "includeTistoryId": true,
+    "includeSourceUrl": true,
+    "draft": false
+  }
+}
