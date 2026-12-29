@@ -153,6 +153,7 @@ node scripts/sync-tistory.mjs --config ./my-sync.config.json --dry-run
 
 - ☁️ [Cloudflare R2 연동 가이드](./docs/cloudflare-r2-guide.md)
 - ⚙️ [GitHub Actions & Secrets 설정 가이드](./docs/github-actions-guide.md)
+- 🤖 [LLM 활용 확장 가이드](./docs/llm-extension-guide.md) — AI 코딩 에이전트 커스터마이징, 자동 번역/SEO/요약, 개인 RAG 활용법
 - 🔒 [보안 정책 (SECURITY.md)](./SECURITY.md)
 
 ---
