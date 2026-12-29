@@ -12,7 +12,7 @@
 - **이미지 영구 자산화 (듀얼 스토리지)**:
   - **`r2` 모드 (추천)**: 티스토리 이미지를 `Referer` 헤더로 다운로드 → `sharp`로 WebP 리사이징 압축(GIF/SVG 원본 유지) → **Cloudflare R2** 업로드(`HeadObject` 멱등 스킵) → 마크다운 URL 자동 치환
   - **`local` 모드**: 외부 클라우드 설정 없이 레포 내 로컬 폴더(`assets/images/{postId}/`)에 WebP 저장
-- **정확한 카테고리 추출 & 제외 필터**: `window.T.entryInfo.categoryLabel` 파싱으로 티스토리 개인 카테고리를 정확히 인식하고, `excludedCategories`(예: `취미`, `잡담` 및 모든 하위 카테고리)를 자동 제외
+- **범용 카테고리 자동 매핑 & 해시태그 추출**: `window.T.entryInfo.categoryLabel`(+ `article:section` 폴백)과 본문 해시태그(`tags`)를 자동 추출합니다. 별도 `categoryMap`을 작성하지 않아도 한글·유니코드 카테고리명과 상위/하위 계층이 그대로 폴더로 보존되며, `categoryStrategy`(`unicode`/`ascii`/`map-only`), `categoryHierarchy`(`nested`/`leaf`/`none`), `categoryMap`, `excludedCategories`로 어떤 블로그 구조에도 맞출 수 있습니다.
 - **중복 방지(멱등성)**: `tistoryId`와 정규화된 제목으로 기존 글·기동기화 글을 자동 스킵
 - **깨끗한 GFM 마크다운 변환**: 티스토리 공감 버튼·관련 글·광고 스크립트 제거, 언어 지정 코드블록(` ```java `, ` ```bash ` 등) 보존, 옛 EUC-KR 퍼센트 인코딩 이미지 URL 안전 이스케이프
 - **GitHub Actions 자동 PR**: 매일 KST 02:00 자동 실행 + 수동 실행(`workflow_dispatch`) 지원, 새 글 감지 시 자동 PR 생성/업데이트
@@ -41,13 +41,12 @@ flowchart LR
 별도 블로그 레포가 아직 없거나, 티스토리 전체 글을 먼저 내 GitHub에 자동 백업해 두고 싶을 때 추천합니다.
 
 1. 이 레포지토리 우측 상단 **Fork** 클릭 → 본인 계정으로 복사 (비공개 백업이 필요하면 새 Private 레포를 만들어 `git clone` 후 push)
-2. [`sync.config.json`](./sync.config.json)에서 최소한 **`tistoryOrigin`**과 제외/매핑 카테고리를 본인 블로그에 맞게 수정 후 커밋:
+2. [`sync.config.json`](./sync.config.json)에서 **`tistoryOrigin`**만 본인 블로그 주소로 수정 후 커밋합니다 (카테고리는 기본 설정으로도 한글/계층 그대로 자동 분류되며, 필요 시 `excludedCategories`·`categoryMap`을 추가할 수 있습니다):
    ```json
    {
      "tistoryOrigin": "https://내블로그.tistory.com",
      "outputDir": "posts",
-     "imageStorage": "r2",
-     "excludedCategories": ["취미", "잡담"]
+     "imageStorage": "r2"
    }
    ```
 3. **이미지 저장소 설정**:
@@ -119,14 +118,54 @@ flowchart LR
 | `localImageDir` | `"assets/images"` | `imageStorage: "local"`일 때 이미지 저장 경로 |
 | `localImagePublicPrefix` | `"/assets/images"` | `local` 모드에서 마크다운에 기록할 이미지 URL 접두사 |
 | `r2KeyPrefix` | `"blog/tistory"` | R2 버킷 내부 키 접두사 (`{prefix}/{postId}/{hash}.webp`) |
-| `excludedCategories` | `["취미", "잡담"]` | 동기화에서 제외할 카테고리 목록 (하위 카테고리 자동 포함) |
-| `categoryMap` | `{ ... }` | 티스토리 카테고리명 → 폴더/슬러그 매핑 테이블 |
-| `defaultCategory` | `"blog"` | 매핑되지 않은 한글 카테고리 등의 기본 슬러그 |
+| `excludedCategories` | `[]` | 동기화에서 제외할 카테고리 목록 (하위 카테고리 자동 포함) |
+| `categoryStrategy` | `"unicode"` | `categoryMap`에 없는 카테고리 처리 방식: `"unicode"`(한글·영문 유지), `"ascii"`(영문 슬러그만 허용), `"map-only"`(`categoryMap` 외 전부 `defaultCategory`) |
+| `categoryHierarchy` | `"nested"` | 상위/하위 카테고리 폴더 구조: `"nested"`(`개발/백엔드`), `"leaf"`(하위 1단계 `백엔드`), `"none"`(하위 폴더 없이 `outputDir/`에 평탄 저장) |
+| `categoryMap` | `{}` | 특정 티스토리 카테고리명 → 원하는 폴더/슬러그 오버라이드 테이블 (정확 일치 → 상위 카테고리 순으로 우선 적용) |
+| `defaultCategory` | `"blog"` | 미분류 글 또는 매핑/슬러그 생성 불가 시 기본 카테고리 |
 | `incrementalLimit` | `25` | 증분 모드 1회 실행 시 최대 동기화 글 수 |
 | `delayMs` | `250` | 요청 간 대기 시간(ms) |
 | `imageMaxWidth` | `1400` | WebP 리사이징 최대 가로 폭(px, 원본보다 작으면 확대 안 함) |
 | `imageQuality` | `82` | WebP 압축 품질 (1~100) |
-| `frontmatter` | `{ includeTistoryId: true, includeSourceUrl: true, draft: false }` | 생성할 YAML Frontmatter 옵션 |
+| `frontmatter` | `{ includeTistoryId: true, includeSourceUrl: true, includeTags: true, draft: false }` | 생성할 YAML Frontmatter 옵션 (`includeTags`: 본문 해시태그 자동 기록) |
+
+### 카테고리 매핑 커스터마이징 예시
+
+기본값(`categoryStrategy: "unicode"`, `categoryHierarchy: "nested"`, `categoryMap: {}`)은 **별도 매핑 없이도** 티스토리의 한글·영문 카테고리 계층(`개발/백엔드` → `posts/개발/백엔드/`, `책 리뷰` → `posts/책-리뷰/`)을 그대로 백업합니다.
+
+- **영문 슬러그만 필요한 정적 블로그(Astro/Hugo 등)**:
+  ```json
+  {
+    "excludedCategories": ["취미", "잡담"],
+    "categoryStrategy": "ascii",
+    "categoryHierarchy": "leaf",
+    "categoryMap": {
+      "프로그래밍/Java": "java",
+      "Spring": "spring",
+      "인프라": "infra",
+      "책 리뷰": "book"
+    },
+    "defaultCategory": "blog"
+  }
+  ```
+- **하위 폴더 없이 `posts/*.md`로 모아두고 Frontmatter `category`·`tags`로만 관리(Obsidian 등)**:
+  ```json
+  {
+    "categoryStrategy": "unicode",
+    "categoryHierarchy": "none"
+  }
+  ```
+- **허용된 카테고리만 분류하고 나머지는 모두 `defaultCategory`로 통일**:
+  ```json
+  {
+    "categoryStrategy": "map-only",
+    "categoryMap": {
+      "개발": "dev",
+      "회고": "retrospective"
+    },
+    "defaultCategory": "etc"
+  }
+  ```
 
 ---
 
