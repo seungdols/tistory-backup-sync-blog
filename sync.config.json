@@ -5,16 +5,10 @@
   "localImageDir": "assets/images",
   "localImagePublicPrefix": "/assets/images",
   "r2KeyPrefix": "blog/tistory",
-  "excludedCategories": ["취미", "잡담"],
-  "categoryMap": {
-    "프로그래밍/Java": "java",
-    "프로그래밍/JavaScript": "javascript",
-    "프로그래밍/Kotlin": "kotlin",
-    "프로그래밍/Python": "python",
-    "Spring": "spring",
-    "인프라": "infra",
-    "책 리뷰": "book"
-  },
+  "excludedCategories": [],
+  "categoryStrategy": "unicode",
+  "categoryHierarchy": "nested",
+  "categoryMap": {},
   "defaultCategory": "blog",
   "incrementalLimit": 25,
   "delayMs": 250,
@@ -23,6 +17,7 @@
   "frontmatter": {
     "includeTistoryId": true,
     "includeSourceUrl": true,
+    "includeTags": true,
     "draft": false
   }
 }

@@ -13,14 +13,15 @@
 ### Step 1. 내 티스토리 카테고리 분석 & `sync.config.json` 세팅
 ```text
 내 티스토리 주소는 https://내블로그.tistory.com 이야.
-카테고리 목록과 글 수를 확인해서 '취미', '잡담'은 제외하고
-sync.config.json의 excludedCategories와 categoryMap을 내 블로그에 맞게 채워 줘.
+sync.config.json의 tistoryOrigin을 내 주소로 설정하고,
+카테고리 목록과 글 수를 확인해서 제외할 카테고리(excludedCategories)와
+필요한 경우 categoryStrategy / categoryHierarchy / categoryMap을 내 블로그 구조에 맞게 구성해 줘.
 ```
 
 ### Step 2. 드라이런(`--dry-run`)으로 파싱·스킨 호환성 확인
 ```text
-npm run sync:dry-run 을 실행해서 제목, 카테고리, 이미지 개수가 정상 추출되는지 확인해 줘.
-내 티스토리 스킨 때문에 본문이나 카테고리가 안 잡히면 scripts/lib/tistory-sync.mjs를 보완하고
+npm run sync:dry-run 을 실행해서 제목, 카테고리, 해시태그(tags), 이미지 개수가 정상 추출되는지 확인해 줘.
+내 티스토리 스킨 때문에 본문·카테고리·해시태그가 안 잡히면 scripts/lib/tistory-sync.mjs를 보완하고
 tests/sync.test.mjs에 테스트도 추가해 줘.
 ```
 
@@ -53,7 +54,7 @@ Claude Code, Codex, Antigravity, Cursor 같은 AI 코딩 에이전트 환경에�
 
 ### 활용 프롬프트 예시
 - **다른 정적 블로그 포맷으로 변환**
-  > "`scripts/lib/tistory-sync.mjs`의 `buildFrontmatter`를 Hugo(또는 Jekyll/Obsidian) 형식에 맞게 수정하고, `tags` 배열도 티스토리 해시태그에서 추출하도록 테스트와 함께 반영해 줘."
+  > "`scripts/lib/tistory-sync.mjs`의 `buildFrontmatter`를 Hugo(또는 Jekyll/Obsidian) 형식에 맞게 수정하고, `description`이나 `slug` 필드도 추가하도록 테스트와 함께 반영해 줘."
 - **내 티스토리 카테고리 매핑 자동 생성**
   > "`https://내블로그.tistory.com/`의 카테고리 목록을 확인해서 `sync.config.json`의 `categoryMap`과 `excludedCategories`를 채워 줘."
 - **특수 티스토리 스킨 본문 셀렉터 대응**

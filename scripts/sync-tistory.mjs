@@ -15,6 +15,7 @@ import {
   parseRssPostIds,
   parseSitemapPostIds,
   parseTistoryPostHtml,
+  resolveCategorySubdir,
 } from './lib/tistory-sync.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -364,7 +365,11 @@ async function main() {
       const categorySlug = mapCategoryToSlug(
         parsed.category,
         config.categoryMap,
-        config.defaultCategory
+        config.defaultCategory,
+        {
+          strategy: config.categoryStrategy,
+          hierarchy: config.categoryHierarchy,
+        }
       );
       const filename = buildTistoryFilename(parsed.publishedAt, postId);
       const markdownBody = htmlToMarkdown(parsed.bodyHtml, imageMap);
@@ -373,15 +378,21 @@ async function main() {
           title: parsed.title,
           date: parsed.publishedAt,
           category: categorySlug,
+          tags: parsed.tags,
           tistoryId: postId,
           sourceUrl: postUrl,
         },
         config.frontmatter
       );
 
-      const relTarget = `${config.outputDir}/${categorySlug}/${filename}`;
+      const categorySubdir = resolveCategorySubdir(categorySlug, config.categoryHierarchy);
+      const relTarget = categorySubdir
+        ? `${config.outputDir}/${categorySubdir}/${filename}`
+        : `${config.outputDir}/${filename}`;
       if (!opts.dryRun) {
-        const targetDir = join(outputRoot, categorySlug);
+        const targetDir = categorySubdir
+          ? join(outputRoot, ...categorySubdir.split('/'))
+          : outputRoot;
         mkdirSync(targetDir, { recursive: true });
         writeFileSync(join(targetDir, filename), `${frontmatter}\n${markdownBody}`, 'utf8');
       }
@@ -393,11 +404,13 @@ async function main() {
         postId,
         category: parsed.category,
         slug: categorySlug,
+        tags: parsed.tags,
         file: relTarget,
         images: parsed.imageUrls.length,
       });
+      const tagSuffix = parsed.tags.length > 0 ? `, ${parsed.tags.length} tags` : '';
       console.log(
-        `[${opts.dryRun ? 'dry-run' : 'synced'}] #${postId} [${parsed.category || 'uncategorized'} -> ${categorySlug}] ${parsed.title} (${parsed.imageUrls.length} images)`
+        `[${opts.dryRun ? 'dry-run' : 'synced'}] #${postId} [${parsed.category || 'uncategorized'} -> ${categorySlug}] ${parsed.title} (${parsed.imageUrls.length} images${tagSuffix})`
       );
     } catch (err) {
       summary.failed.push({ postId, reason: err.message });
