@@ -1,6 +1,49 @@
-# LLM 활용 확장 가이드 (Future with LLMs)
+# LLM 활용 & 작업 진행 가이드 (Working with LLMs)
 
-티스토리 글을 깨끗한 **Markdown + Frontmatter** 형태로 Git 저장소에 자산화해 두면, 단순 백업을 넘어 **LLM 및 AI 코딩 에이전트와 결합한 다양한 자동화**가 가능해집니다.
+티스토리 글을 깨끗한 **Markdown + Frontmatter** 형태로 Git 저장소에 자산화하는 전 과정을 **AI 코딩 에이전트(Claude Code, Antigravity, Cursor, Codex 등)**와 함께 진행하는 실전 가이드와 향후 확장 아이디어입니다.
+
+---
+
+## 0. LLM과 함께 5단계로 작업 진행하기 (복붙용 프롬프트)
+
+설정을 손으로 일일이 맞추기보다, 레포지토리를 연 상태에서 아래 5단계 프롬프트를 순서대로 실행하면 훨씬 빠르고 안전하게 백필·자동화를 마칠 수 있습니다.
+
+> **보안 수칙**: R2 `Secret Access Key` 등 비밀 키는 절대 채팅창에 붙여넣지 말고, gitignore 처리된 `.env.local` 파일과 GitHub Repository Secrets UI에만 직접 입력하세요.
+
+### Step 1. 내 티스토리 카테고리 분석 & `sync.config.json` 세팅
+```text
+내 티스토리 주소는 https://내블로그.tistory.com 이야.
+카테고리 목록과 글 수를 확인해서 '취미', '잡담'은 제외하고
+sync.config.json의 excludedCategories와 categoryMap을 내 블로그에 맞게 채워 줘.
+```
+
+### Step 2. 드라이런(`--dry-run`)으로 파싱·스킨 호환성 확인
+```text
+npm run sync:dry-run 을 실행해서 제목, 카테고리, 이미지 개수가 정상 추출되는지 확인해 줘.
+내 티스토리 스킨 때문에 본문이나 카테고리가 안 잡히면 scripts/lib/tistory-sync.mjs를 보완하고
+tests/sync.test.mjs에 테스트도 추가해 줘.
+```
+
+### Step 3. `.env.local` 생성 & 이미지 포함 글 1편 R2 업로드 검증
+```text
+.env.example 기준으로 .env.local을 만들어 줘. (R2 키 5개는 내가 직접 입력할게.)
+입력 끝났다고 하면 이미지가 들어 있는 글 1편만 동기화해서
+Cloudflare R2에 WebP로 올라가고 공개 URL이 HTTP 200으로 열리는지 확인해 줘.
+```
+
+### Step 4. 소량 파일럿 → 전체 백필 & 빌드·테스트 검증
+```text
+20편 먼저 백필해서 마크다운과 이미지 URL을 확인하고,
+문제없으면 전체 백필(npm run sync:backfill)을 실행해 줘.
+끝나면 테스트와 블로그 빌드를 돌려서 깨진 마크다운이나 인코딩 에러가 있으면 같이 수정해 줘.
+```
+
+### Step 5. GitHub Actions 자동 PR 실전 테스트
+```text
+GitHub Secrets와 Actions PR 권한 설정을 마쳤어.
+sync-tistory.yml 워크플로우를 limit=5로 수동 실행해서
+자동 PR 생성까지 통과하는지 확인하고, 실패하면 로그를 보고 수정해 줘.
+```
 
 ---
 
