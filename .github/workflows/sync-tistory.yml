@@ -48,22 +48,43 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
-
       - name: Read configured output paths
         id: cfg
+        env:
+          TISTORY_ORIGIN: ${{ vars.TISTORY_ORIGIN }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           OUT_DIR=$(node -p "JSON.parse(require('fs').readFileSync('sync.config.json','utf8')).outputDir || 'posts'")
           IMG_DIR=$(node -p "JSON.parse(require('fs').readFileSync('sync.config.json','utf8')).localImageDir || 'assets/images'")
+          CONFIGURED=$(node -e "
+            const fs = require('fs');
+            const cfg = JSON.parse(fs.readFileSync('sync.config.json', 'utf8'));
+            const origin = String(process.env.TISTORY_ORIGIN || cfg.tistoryOrigin || '').trim();
+            const valid = Boolean(origin && /^https?:\/\/[^/]+/.test(origin) && !origin.includes('your-blog.tistory.com'));
+            console.log(valid ? 'true' : 'false');
+          ")
           DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+
+          if [ "$EVENT_NAME" = "schedule" ] && [ "$CONFIGURED" != "true" ]; then
+            echo "::notice::Skipping scheduled Tistory sync because tistoryOrigin is still set to the template placeholder. Update sync.config.json or repository variable TISTORY_ORIGIN to enable daily sync."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
           echo "output_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
           echo "image_dir=$IMG_DIR" >> "$GITHUB_OUTPUT"
           echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
 
+      - name: Install dependencies
+        if: steps.cfg.outputs.should_run == 'true'
+        run: npm ci
+
       - name: Sync Tistory posts and images
+        if: steps.cfg.outputs.should_run == 'true'
         env:
           TISTORY_ORIGIN: ${{ vars.TISTORY_ORIGIN }}
+          IMAGE_STORAGE: ${{ vars.IMAGE_STORAGE }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -81,22 +102,23 @@ jobs:
 
       - name: Check for synced changes
         id: changes
+        if: steps.cfg.outputs.should_run == 'true'
         run: |
           PATHS="${{ steps.cfg.outputs.output_dir }}"
           if [ -d "${{ steps.cfg.outputs.image_dir }}" ]; then
             PATHS="$PATHS ${{ steps.cfg.outputs.image_dir }}"
           fi
-          COUNT=$(git status --porcelain -- $PATHS | wc -l | tr -d ' ')
+          COUNT=$(git status --porcelain -uall -- $PATHS | wc -l | tr -d ' ')
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           echo "paths=$PATHS" >> "$GITHUB_OUTPUT"
           echo "Changed files: $COUNT"
 
       - name: Run tests before opening PR
-        if: steps.changes.outputs.count != '0'
+        if: steps.cfg.outputs.should_run == 'true' && steps.changes.outputs.count != '0'
         run: npm test
 
       - name: Commit changes and open/update Pull Request
-        if: steps.changes.outputs.count != '0'
+        if: steps.cfg.outputs.should_run == 'true' && steps.changes.outputs.count != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
